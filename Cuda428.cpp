@@ -13,8 +13,10 @@
 
 int BigMap[480];
 uint16_t idTable[TABLE_BITS];
-uint8_t horizontal_pairs[240][NUM_INSTANCES];  // note the transpose
-uint8_t vertical_pairs[240][NUM_INSTANCES];
+//uint8_t horizontal_pairs[240][NUM_INSTANCES];  // note the transpose
+//uint8_t vertical_pairs[240][NUM_INSTANCES];
+// host side, once:
+uint8_t h_hpTemplate[24][240], h_vpTemplate[24][240];
 
 BoardState mystate;
 BoardState copystate;
@@ -68,29 +70,23 @@ static void rotateEdges(const int in[4], int r, int out[4]) {
     }
 }
 
+void build_init_templates(uint8_t h_hpTemplate[24][240], uint8_t h_vpTemplate[24][240]) {
+    for (int Cycle = 0; Cycle < 24; Cycle++) {
+        uint8_t hp[240] = { 0 };
+        uint8_t vp[240] = { 0 };
 
+        int border_edges[480] = { 0 };
+        int* inner_edges = border_edges + 52;
+        int* edges = border_edges + 108;
+        int edge_index = 0, inner_edge_index = 0, border_edge_index = 0;
 
-// Function to initialize board state with proper edge distribution
-void buildBigMap(void) {
+        int EdgeTypeCounts[NUM_EDGE_TYPES] = {
+            12, 12, 12, 12, 12,
+            24, 24, 24, 24, 24,
+            25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25
+        };
 
-    //still need to lock 28 edges in place. Do this first?
-
-        // Generate edges with proper distribution
-    int border_edges[480] = { 0 };// = generate_edge_list();
-    int* inner_edges = border_edges + 52;
-    int* edges = border_edges + 108;
-    int edge_index = 0;
-    int inner_edge_index = 0;
-    int border_edge_index = 0;
-    int Cycle = 0;
-    int hp[240];
-    int vp[240];
-    int EdgeTypeCounts[NUM_EDGE_TYPES] = {
-        12, 12, 12, 12, 12,           // First 5 types have 12 each
-        24, 24, 24, 24, 24,           // Next 5 types have 24 each
-        25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25  // Last 12 types have 25 each
-    };
-
+        // Hpos, Vpos, Hedge, Vedge, inner_border - same const data as device version
     const int inner_border[56] = { 6,6,6,6,7,7,7,7,7,8,8,8,9,9,9,10,11,12,12,13,13,13,14,14,14,14,15,15,15,15,15,15,16,16,16,16,17,17,18,18,18,19,19,19,19,19,19,20,20,20,20,21,21,21,22,22 };
     const int Vpos[14] = { 18,34,29,45,119,135,194,210,205,221,0,15,239,224 }; //should be ignored
     const int Hpos[14] = { 32,31,43,42,127,126,197,196,208,207,0,14,239,225 }; //should be ignored
@@ -146,83 +142,208 @@ void buildBigMap(void) {
 {11,13,18,20,9,12,9,12,21,17,3,3,1,4},
 {11,13,18,20,9,12,9,12,21,17,3,3,1,3} };
 
-
-    for (int i = 0; i < 240; i++) {
-        hp[i] = 0;
-        vp[i] = 0;
-    }
-
-    for (int i = 0; i < 14; i++) {   //preload h and v pairs with hints and corners
-        hp[Hpos[i]] = Hedge[Cycle][i];
-        vp[Vpos[i]] = Vedge[Cycle][i];
-    }
-
-    for (int i = 0; i < 14; i++) {  //these are no longer available
-        EdgeTypeCounts[Hedge[Cycle][i] - 1]--;   //is it right to -1?
-        EdgeTypeCounts[Vedge[Cycle][i] - 1]--;
-    }
-
-    int index = 0;
-
-    // Fill array according to distribution
-    for (int type = 0; type < 5; type++) {
-        for (int count = 0; count < EdgeTypeCounts[type]; count++) {
-            border_edges[index++] = type + 1;  // Using 1-based indexing for edge types
+        for (int i = 0; i < 14; i++) {
+            hp[Hpos[i]] = Hedge[Cycle][i];
+            vp[Vpos[i]] = Vedge[Cycle][i];
         }
-    }
+        for (int i = 0; i < 14; i++) {
+            EdgeTypeCounts[Hedge[Cycle][i] - 1]--;
+            EdgeTypeCounts[Vedge[Cycle][i] - 1]--;
+        }
 
-    for (int i = 0; i < 56; i++) {
-        inner_edges[i] = inner_border[i]; //need to exclude these from interior next
-        EdgeTypeCounts[inner_border[i] - 1]--;
-        index++;
-    }
+        int index = 0;
+        for (int type = 0; type < 5; type++)
+            for (int count = 0; count < EdgeTypeCounts[type]; count++)
+                border_edges[index++] = type + 1;
 
-    index = 0;
-    for (int type = 5; type < NUM_EDGE_TYPES; type++) {
-        for (int count = 0; count < EdgeTypeCounts[type]; count++) {
-            edges[index++] = type + 1;  // Using 1-based indexing for edge types
+        for (int i = 0; i < 56; i++) {
+            inner_edges[i] = inner_border[i];
+            EdgeTypeCounts[inner_border[i] - 1]--;
+            index++;
         }
-    }
 
-    // Create horizontal pairs
-    for (int i = 0; i < 16 * (16 - 1); i++) {
-        if (hp[i])continue;
-        if (i < 15 || i>224) {//need a border edge < 6
-            hp[i] = border_edges[border_edge_index];
-            BigMap[border_edge_index++] = i;
-        }
-        else if (i % 15 == 0 || (i + 1) % 15 == 0) {
-            hp[i] = inner_edges[inner_edge_index];
-            BigMap[52 + inner_edge_index++] = i;
-        }
-        else {
-            hp[i] = edges[edge_index];
-            BigMap[108 + edge_index++] = i;
-        }
-    }
+        index = 0;
+        for (int type = 5; type < NUM_EDGE_TYPES; type++)
+            for (int count = 0; count < EdgeTypeCounts[type]; count++)
+                edges[index++] = type + 1;
 
-    // Create vertical pairs
-    for (int i = 0; i < 16 * (16 - 1); i++) {
-        if (vp[i])continue;
-        if (i % 16 == 0 || (i + 1) % 16 == 0) {//need a border edge < 6
-            vp[i] = border_edges[border_edge_index];
-            BigMap[border_edge_index++] = i;
+        for (int i = 0; i < 16 * 15; i++) {
+            if (hp[i]) continue;
+            if (i < 15 || i > 224) { hp[i] = (uint8_t)border_edges[border_edge_index]; BigMap[border_edge_index++] = i;
+            }
+            else if (i % 15 == 0 || (i + 1) % 15 == 0) { hp[i] = (uint8_t)inner_edges[inner_edge_index]; BigMap[52 + inner_edge_index++] = i;
+            }
+            else { hp[i] = (uint8_t)edges[edge_index]; BigMap[108 + edge_index++] = i;
+            }
         }
-        else if (i < 16 || i>223) {
-            vp[i] = inner_edges[inner_edge_index];
-            BigMap[52 + inner_edge_index++] = i;
+        for (int i = 0; i < 16 * 15; i++) {
+            if (vp[i]) continue;
+            if (i % 16 == 0 || (i + 1) % 16 == 0) { vp[i] = (uint8_t)border_edges[border_edge_index]; BigMap[border_edge_index++] = i;
+            }
+            else if (i < 16 || i > 223) { vp[i] = (uint8_t)inner_edges[inner_edge_index]; BigMap[52 + inner_edge_index++] = i;
+            }
+            else { vp[i] = (uint8_t)edges[edge_index];  BigMap[108 + edge_index++] = i;
+            }
         }
-        else {
-            vp[i] = edges[edge_index];
-            BigMap[108 + edge_index++] = i;
-        }
-    }
 
-    //// Initialize border edges (using 0 for grey edges)
-    //for (int i = 0; i < BORDER_EDGES; i++) {
-    //    state->border_edges[i] = 0;
-    //}
+        memcpy(h_hpTemplate[Cycle], hp, 240);
+        memcpy(h_vpTemplate[Cycle], vp, 240);
+    }
 }
+
+//// Function to initialize board state with proper edge distribution
+//void buildBigMap(void) {
+//
+//    //still need to lock 28 edges in place. Do this first?
+//
+//        // Generate edges with proper distribution
+//    int border_edges[480] = { 0 };// = generate_edge_list();
+//    int* inner_edges = border_edges + 52;
+//    int* edges = border_edges + 108;
+//    int edge_index = 0;
+//    int inner_edge_index = 0;
+//    int border_edge_index = 0;
+//    int Cycle = 0;
+//    int hp[240];
+//    int vp[240];
+//    int EdgeTypeCounts[NUM_EDGE_TYPES] = {
+//        12, 12, 12, 12, 12,           // First 5 types have 12 each
+//        24, 24, 24, 24, 24,           // Next 5 types have 24 each
+//        25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25  // Last 12 types have 25 each
+//    };
+//
+//    const int inner_border[56] = { 6,6,6,6,7,7,7,7,7,8,8,8,9,9,9,10,11,12,12,13,13,13,14,14,14,14,15,15,15,15,15,15,16,16,16,16,17,17,18,18,18,19,19,19,19,19,19,20,20,20,20,21,21,21,22,22 };
+//    const int Vpos[14] = { 18,34,29,45,119,135,194,210,205,221,0,15,239,224 }; //should be ignored
+//    const int Hpos[14] = { 32,31,43,42,127,126,197,196,208,207,0,14,239,225 }; //should be ignored
+//    const int Vedge[24][14] = { {22,12,22,22,8,9,20,21,16,15,3,1,3,3},
+//{22,12,22,22,8,9,20,21,16,15,3,1,2,2},
+//{22,12,22,22,8,9,20,21,16,15,3,2,4,3},
+//{22,12,22,22,8,9,20,21,16,15,3,2,2,1},
+//{22,12,22,22,8,9,20,21,16,15,3,3,4,2},
+//{22,12,22,22,8,9,20,21,16,15,3,3,3,1},
+//{22,12,22,22,8,9,20,21,16,15,4,1,3,3},
+//{22,12,22,22,8,9,20,21,16,15,4,1,2,2},
+//{22,12,22,22,8,9,20,21,16,15,4,2,3,3},
+//{22,12,22,22,8,9,20,21,16,15,4,2,2,1},
+//{22,12,22,22,8,9,20,21,16,15,4,3,3,2},
+//{22,12,22,22,8,9,20,21,16,15,4,3,3,1},
+//{22,12,22,22,8,9,20,21,16,15,3,1,4,3},
+//{22,12,22,22,8,9,20,21,16,15,3,1,2,1},
+//{22,12,22,22,8,9,20,21,16,15,3,1,3,3},
+//{22,12,22,22,8,9,20,21,16,15,3,1,2,1},
+//{22,12,22,22,8,9,20,21,16,15,3,3,3,1},
+//{22,12,22,22,8,9,20,21,16,15,3,3,4,1},
+//{22,12,22,22,8,9,20,21,16,15,2,1,4,2},
+//{22,12,22,22,8,9,20,21,16,15,2,1,3,1},
+//{22,12,22,22,8,9,20,21,16,15,2,1,3,2},
+//{22,12,22,22,8,9,20,21,16,15,2,1,3,1},
+//{22,12,22,22,8,9,20,21,16,15,2,2,3,1},
+//{22,12,22,22,8,9,20,21,16,15,2,2,4,1},
+//    };
+//
+//
+//    const int Hedge[24][14] = { {11,13,18,20,9,12,9,12,21,17,1,4,2,2},
+//{11,13,18,20,9,12,9,12,21,17,1,4,3,3},
+//{11,13,18,20,9,12,9,12,21,17,1,3,1,2},
+//{11,13,18,20,9,12,9,12,21,17,1,3,3,4},
+//{11,13,18,20,9,12,9,12,21,17,1,2,1,3},
+//{11,13,18,20,9,12,9,12,21,17,1,2,2,4},
+//{11,13,18,20,9,12,9,12,21,17,1,3,2,2},
+//{11,13,18,20,9,12,9,12,21,17,1,3,3,3},
+//{11,13,18,20,9,12,9,12,21,17,1,3,1,2},
+//{11,13,18,20,9,12,9,12,21,17,1,3,3,3},
+//{11,13,18,20,9,12,9,12,21,17,1,2,1,3},
+//{11,13,18,20,9,12,9,12,21,17,1,2,2,3},
+//{11,13,18,20,9,12,9,12,21,17,2,3,1,2},
+//{11,13,18,20,9,12,9,12,21,17,2,3,3,4},
+//{11,13,18,20,9,12,9,12,21,17,2,4,1,2},
+//{11,13,18,20,9,12,9,12,21,17,2,4,3,3},
+//{11,13,18,20,9,12,9,12,21,17,2,2,1,4},
+//{11,13,18,20,9,12,9,12,21,17,2,2,1,3},
+//{11,13,18,20,9,12,9,12,21,17,3,3,1,3},
+//{11,13,18,20,9,12,9,12,21,17,3,3,2,4},
+//{11,13,18,20,9,12,9,12,21,17,3,4,1,3},
+//{11,13,18,20,9,12,9,12,21,17,3,4,2,3},
+//{11,13,18,20,9,12,9,12,21,17,3,3,1,4},
+//{11,13,18,20,9,12,9,12,21,17,3,3,1,3} };
+//
+//
+//    for (int i = 0; i < 240; i++) {
+//        hp[i] = 0;
+//        vp[i] = 0;
+//    }
+//
+//    for (int i = 0; i < 14; i++) {   //preload h and v pairs with hints and corners
+//        hp[Hpos[i]] = Hedge[Cycle][i];
+//        vp[Vpos[i]] = Vedge[Cycle][i];
+//    }
+//
+//    for (int i = 0; i < 14; i++) {  //these are no longer available
+//        EdgeTypeCounts[Hedge[Cycle][i] - 1]--;   //is it right to -1?
+//        EdgeTypeCounts[Vedge[Cycle][i] - 1]--;
+//    }
+//
+//    int index = 0;
+//
+//    // Fill array according to distribution
+//    for (int type = 0; type < 5; type++) {
+//        for (int count = 0; count < EdgeTypeCounts[type]; count++) {
+//            border_edges[index++] = type + 1;  // Using 1-based indexing for edge types
+//        }
+//    }
+//
+//    for (int i = 0; i < 56; i++) {
+//        inner_edges[i] = inner_border[i]; //need to exclude these from interior next
+//        EdgeTypeCounts[inner_border[i] - 1]--;
+//        index++;
+//    }
+//
+//    index = 0;
+//    for (int type = 5; type < NUM_EDGE_TYPES; type++) {
+//        for (int count = 0; count < EdgeTypeCounts[type]; count++) {
+//            edges[index++] = type + 1;  // Using 1-based indexing for edge types
+//        }
+//    }
+//
+//    // Create horizontal pairs
+//    for (int i = 0; i < 16 * (16 - 1); i++) {
+//        if (hp[i])continue;
+//        if (i < 15 || i>224) {//need a border edge < 6
+//            hp[i] = border_edges[border_edge_index];
+//            BigMap[border_edge_index++] = i;
+//        }
+//        else if (i % 15 == 0 || (i + 1) % 15 == 0) {
+//            hp[i] = inner_edges[inner_edge_index];
+//            BigMap[52 + inner_edge_index++] = i;
+//        }
+//        else {
+//            hp[i] = edges[edge_index];
+//            BigMap[108 + edge_index++] = i;
+//        }
+//    }
+//
+//    // Create vertical pairs
+//    for (int i = 0; i < 16 * (16 - 1); i++) {
+//        if (vp[i])continue;
+//        if (i % 16 == 0 || (i + 1) % 16 == 0) {//need a border edge < 6
+//            vp[i] = border_edges[border_edge_index];
+//            BigMap[border_edge_index++] = i;
+//        }
+//        else if (i < 16 || i>223) {
+//            vp[i] = inner_edges[inner_edge_index];
+//            BigMap[52 + inner_edge_index++] = i;
+//        }
+//        else {
+//            vp[i] = edges[edge_index];
+//            BigMap[108 + edge_index++] = i;
+//        }
+//    }
+//
+//    //// Initialize border edges (using 0 for grey edges)
+//    //for (int i = 0; i < BORDER_EDGES; i++) {
+//    //    state->border_edges[i] = 0;
+//    //}
+//}
 
 
 // idTable[idx] = 0 means "no infile piece has this edge combination in this rotation"
@@ -247,7 +368,8 @@ int main() {
 
     BoardState* state = &mystate;
     BoardState* beststate = &copystate;
-    buildBigMap();
+    build_init_templates(h_hpTemplate, h_vpTemplate);
+    //buildBigMap();
     state->Printing = 1;
 //    test_evaluate_gpu_vs_cpu();
     int Walk = 1;

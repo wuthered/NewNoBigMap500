@@ -20,6 +20,7 @@ extern uint8_t h_best_vp[240];
 
 
 extern int BigMap[480];
+extern uint8_t h_hpTemplate[24][240], h_vpTemplate[24][240];
 
 __global__ void sa_kernel_chunk(
 
@@ -291,6 +292,8 @@ void launch_sa_gpu(BoardState* cpu_result) {
     cudaMalloc(&d_vertical_pairs, 240 * NUM_INSTANCES * sizeof(uint8_t));
     // --- Copy constants ---
     cudaMemcpyToSymbol(d_BigMap, BigMap, sizeof(d_BigMap));
+    cudaMemcpyToSymbol(d_hpTemplate, h_hpTemplate, sizeof(h_hpTemplate));
+    cudaMemcpyToSymbol(d_vpTemplate, h_vpTemplate, sizeof(h_vpTemplate));
 
     // --- Launch config ---
     int threads_per_block = THREADS_PER_BLOCK;

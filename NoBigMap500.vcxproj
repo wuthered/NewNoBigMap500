@@ -75,15 +75,17 @@
     </Link>
     <CudaCompile>
       <TargetMachinePlatform>64</TargetMachinePlatform>
+      <CodeGeneration>compute_86,sm_86</CodeGeneration>
     </CudaCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <CudaCompile Include="kernel.cu" />
+    <CudaCompile Include="kernel.cu">
+      <CodeGeneration Condition="'$(Configuration)|$(Platform)'=='Release|x64'">compute_86,sm_86</CodeGeneration>
+    </CudaCompile>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Checkpoint.cpp" />
     <ClCompile Include="ClaudeMap428.cpp" />
-    <ClCompile Include="Corners428.cpp" />
     <ClCompile Include="Cuda428.cpp" />
     <ClCompile Include="Display.cpp" />
   </ItemGroup>
