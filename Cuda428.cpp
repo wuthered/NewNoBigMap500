@@ -17,6 +17,7 @@ uint16_t idTable[TABLE_BITS];
 //uint8_t vertical_pairs[240][NUM_INSTANCES];
 // host side, once:
 uint8_t h_hpTemplate[24][240], h_vpTemplate[24][240];
+int h_border_edge_index[24], h_inner_edge_index[24], h_edge_index[24];
 
 BoardState mystate;
 BoardState copystate;
@@ -209,6 +210,9 @@ void build_init_templates(uint8_t h_hpTemplate[24][240], uint8_t h_vpTemplate[24
 
         memcpy(h_hpTemplate[Cycle], hp, 240);
         memcpy(h_vpTemplate[Cycle], vp, 240);
+		h_border_edge_index[Cycle] = border_edge_index;
+		h_inner_edge_index[Cycle] = inner_edge_index;
+		h_edge_index[Cycle] = edge_index;
     }
 }
 

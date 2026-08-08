@@ -9,6 +9,9 @@
 __constant__ int d_BigMap[480];  // uploaded once via cudaMemcpyToSymbol
 __constant__ uint8_t d_hpTemplate[24][240];
 __constant__ uint8_t d_vpTemplate[24][240];
+__constant__ int d_border_edge_index[24];
+__constant__ int d_inner_edge_index[24];
+__constant__ int d_edge_index[24];
 
 //__constant__ CornerEntry d_CornerHash[CORNER_HASH_SIZE];
 //__shared__ unsigned int s_table[TABLE_WORDS];;
@@ -259,29 +262,30 @@ inline __device__ void swap_edges_gpu(uint8_t* d_hp, uint8_t* d_vp, int t,
         writeEdge(d_hp, d_vp, t, sw->idx2, sw->isH2, temp);
         return;
     }
-
-    int rng = curand(rng_state) % 452;
-    if (rng < 52) {
-        sw->isH1 = (rng < 26) ? 1 : 0;
+	int cycle = t % 24;
+    int A = d_edge_index[cycle], B = d_border_edge_index[cycle], C = B / 2, D = d_inner_edge_index[cycle], E = D - B, F = E / 2, G = A - D, H = G / 2;
+    int rng = curand(rng_state) % A;
+    if (rng < B) {
+        sw->isH1 = (rng < C) ? 1 : 0;
         sw->idx1 = d_BigMap[rng];
-        rng = curand(rng_state) % 52;
-        sw->isH2 = (rng < 26) ? 1 : 0;
+        rng = curand(rng_state) % B;
+        sw->isH2 = (rng < C) ? 1 : 0;
         sw->idx2 = d_BigMap[rng];
     }
-    else if (rng < 108) {
-        rng -= 52;
-        sw->isH1 = (rng < 28) ? 1 : 0;
-        sw->idx1 = d_BigMap[rng + 52];
-        rng = curand(rng_state) % 56;
-        sw->isH2 = (rng < 28) ? 1 : 0;
-        sw->idx2 = d_BigMap[rng + 52];
+    else if (rng < D) {
+        rng -= B;
+        sw->isH1 = (rng < F) ? 1 : 0;
+        sw->idx1 = d_BigMap[rng + B];
+        rng = curand(rng_state) % E;
+        sw->isH2 = (rng < F) ? 1 : 0;
+        sw->idx2 = d_BigMap[rng + B];
     }
     else {
-        rng -= 108;
-        sw->isH1 = (rng < 172) ? 1 : 0;
-        sw->idx1 = d_BigMap[rng + 108];
-        rng = curand(rng_state) % 344;
-        sw->isH2 = (rng < 172) ? 1 : 0;
+        rng -= D;
+        sw->isH1 = (rng < H) ? 1 : 0;
+        sw->idx1 = d_BigMap[rng + D];
+        rng = curand(rng_state) % G;
+        sw->isH2 = (rng < H) ? 1 : 0;
         sw->idx2 = d_BigMap[rng + 108];
     }
 

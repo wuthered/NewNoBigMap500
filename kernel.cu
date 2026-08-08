@@ -21,7 +21,9 @@ extern uint8_t h_best_vp[240];
 
 extern int BigMap[480];
 extern uint8_t h_hpTemplate[24][240], h_vpTemplate[24][240];
-
+extern int h_border_edge_index[24];
+extern int h_inner_edge_index[24];
+extern int h_edge_index[24];
 __global__ void sa_kernel_chunk(
 
     BoardState* states,
@@ -294,6 +296,9 @@ void launch_sa_gpu(BoardState* cpu_result) {
     cudaMemcpyToSymbol(d_BigMap, BigMap, sizeof(d_BigMap));
     cudaMemcpyToSymbol(d_hpTemplate, h_hpTemplate, sizeof(h_hpTemplate));
     cudaMemcpyToSymbol(d_vpTemplate, h_vpTemplate, sizeof(h_vpTemplate));
+    cudaMemcpyToSymbol(d_border_edge_index, h_border_edge_index, sizeof(h_border_edge_index));
+    cudaMemcpyToSymbol(d_inner_edge_index, h_inner_edge_index, sizeof(h_inner_edge_index));
+    cudaMemcpyToSymbol(d_edge_index, h_edge_index, sizeof(h_edge_index));
 
     // --- Launch config ---
     int threads_per_block = THREADS_PER_BLOCK;
