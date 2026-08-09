@@ -64,11 +64,13 @@ __global__ void sa_kernel_chunk(
 
     SwapState sw;
     int before_energy = evaluate_state_gpu(d_horizontal_pairs, d_vertical_pairs,idx,state, d_idTable);
+    // In sa_kernel_chunk, before the iteration loop:
+    int cycle = idx % 24;
+    int A = d_edge_index[cycle], B = d_border_edge_index[cycle], C = B / 2,
+        D = d_inner_edge_index[cycle], E = D - B, F = E / 2, G = A - D, H = G / 2;
 
-    // Run chunk
     for (int iter = 0; iter < iterations_per_chunk; iter++) {
-        swap_edges_gpu(d_horizontal_pairs, d_vertical_pairs, idx, &sw, &rng, 0);
-
+        swap_edges_gpu(d_horizontal_pairs, d_vertical_pairs, idx, &sw, &rng, 0, A, B, C, D, E, F, G, H);
 
         int after_energy = evaluate_state_gpu(d_horizontal_pairs, d_vertical_pairs, idx, state, d_idTable);
         int delta_energy = after_energy - before_energy;
@@ -76,7 +78,7 @@ __global__ void sa_kernel_chunk(
             curand_uniform(&rng) <
             expf(-(float)delta_energy / temperature));
         if (!accepted)
-            swap_edges_gpu(d_horizontal_pairs, d_vertical_pairs, idx, &sw, &rng, 1);
+            swap_edges_gpu(d_horizontal_pairs, d_vertical_pairs, idx, &sw, &rng, 1, A, B, C, D, E, F, G, H);
             
         before_energy = accepted ? after_energy : before_energy; // keep the previous energy if not accepted
         int is_new_best = (after_energy < best_energy);

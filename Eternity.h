@@ -255,15 +255,15 @@ inline __device__ void writeEdge(uint8_t* d_hp, uint8_t* d_vp, int t, int idx, i
 }
 
 inline __device__ void swap_edges_gpu(uint8_t* d_hp, uint8_t* d_vp, int t,
-    SwapState* sw, curandState* rng_state, int undo) {
+    SwapState* sw, curandState* rng_state, int undo,
+    int A, int B, int C, int D, int E, int F, int G, int H) {
     if (undo) {
         uint8_t temp = readEdge(d_hp, d_vp, t, sw->idx1, sw->isH1);
         writeEdge(d_hp, d_vp, t, sw->idx1, sw->isH1, readEdge(d_hp, d_vp, t, sw->idx2, sw->isH2));
         writeEdge(d_hp, d_vp, t, sw->idx2, sw->isH2, temp);
         return;
     }
-	int cycle = t % 24;
-    int A = d_edge_index[cycle], B = d_border_edge_index[cycle], C = B / 2, D = d_inner_edge_index[cycle], E = D - B, F = E / 2, G = A - D, H = G / 2;
+
     int rng = curand(rng_state) % A;
     if (rng < B) {
         sw->isH1 = (rng < C) ? 1 : 0;
@@ -286,14 +286,12 @@ inline __device__ void swap_edges_gpu(uint8_t* d_hp, uint8_t* d_vp, int t,
         sw->idx1 = d_BigMap[rng + D];
         rng = curand(rng_state) % G;
         sw->isH2 = (rng < H) ? 1 : 0;
-        sw->idx2 = d_BigMap[rng + 108];
+        sw->idx2 = d_BigMap[rng + D];   // fixed: was rng + 108
     }
-
     uint8_t temp = readEdge(d_hp, d_vp, t, sw->idx1, sw->isH1);
     writeEdge(d_hp, d_vp, t, sw->idx1, sw->isH1, readEdge(d_hp, d_vp, t, sw->idx2, sw->isH2));
     writeEdge(d_hp, d_vp, t, sw->idx2, sw->isH2, temp);
 }
-
 inline __device__ int evaluate_state_gpu(uint8_t* d_hp,uint8_t* d_vp,int t, BoardState* state, const uint16_t* __restrict__ d_idTable) {
     //PieceHash ph;
     //for (int i = 0; i < HASH_SIZE; i++) ph.entries[i] = HASH_EMPTY;
