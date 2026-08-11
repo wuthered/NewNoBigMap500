@@ -18,7 +18,8 @@ uint16_t idTable[TABLE_BITS];
 // host side, once:
 uint8_t h_hpTemplate[24][240], h_vpTemplate[24][240];
 int h_border_edge_index[24], h_inner_edge_index[24], h_edge_index[24];
-
+int isInnerBorderH[240];
+int isInnerBorderV[240];
 BoardState mystate;
 BoardState copystate;
 
@@ -71,7 +72,19 @@ static void rotateEdges(const int in[4], int r, int out[4]) {
     }
 }
 
-void place_piece(int* etc, uint8_t* h_hp, uint8_t* h_vp, int x, int y, int p,int r) {
+void setInnerBorder(void) {
+    int sibH[28] = { 15,30,45,60,75,90,105,120,135,150,165,180,195,210,
+                    29,44,59,74,89,104,119,134,149,164,179,194,209,224 };
+    int sibV[28] = { 1,2,3,4,5,6,7,8,9,10,11,12,13,14,225,226,227,228,229,230,231,232,233,234,235,236,237,238 };
+    memset(isInnerBorderH, 0, 240 * sizeof(int));
+    memset(isInnerBorderV, 0, 240 * sizeof(int));
+    for (int i = 0; i < 28; i++) {
+        isInnerBorderH[sibH[i]] = 1;
+        isInnerBorderV[sibV[i]] = 1;
+    }
+}
+
+void place_piece(int* etc, int* iec, uint8_t* h_hp, uint8_t* h_vp, int x, int y, int p,int r) {
     int a, b, c, d,t;
 	a = infile[p][1+(4-r)%4];
 	b = infile[p][1 + (5- r) % 4];
@@ -80,26 +93,30 @@ void place_piece(int* etc, uint8_t* h_hp, uint8_t* h_vp, int x, int y, int p,int
      t = x + (y - 1) * 16;
     if (y > 0) {
         if (h_vp[t] == 0) { h_vp[t] = a; etc[a]--; }
-        else if (h_vp[t] != a){ printf("Error: h_vp[%d] = %d, expected %d\n", t, h_vp[t], a); _getch();
-        }
+        else if (h_vp[t] != a) { printf("Error: h_vp[%d] = %d, expected %d\n", t, h_vp[t], a); _getch(); }
+        if (isInnerBorderV[t])
+            iec[a]--;
     }
      t = x + y * 15;
     if (x<15) {
         if (h_hp[t] == 0) { h_hp[t] = b; etc[b]--; }
-        else if (h_hp[t] != b) {printf("Error: h_hp[%d] = %d, expected %d\n", t, h_hp[t], b); _getch();
-        }
+        else if (h_hp[t] != b) { printf("Error: h_hp[%d] = %d, expected %d\n", t, h_hp[t], b); _getch(); }
+        if (isInnerBorderH[t])
+            iec[b]--;
     }
      t = x + y * 16;
     if (y<15) {
         if (h_vp[t] == 0) { h_vp[t] = c; etc[c]--; }
-        else if (h_vp[t] != c) {printf("Error: h_vp[%d] = %d, expected %d\n", t, h_vp[t], c); _getch();
-        }
+        else if (h_vp[t] != c) { printf("Error: h_vp[%d] = %d, expected %d\n", t, h_vp[t], c); _getch(); }
+        if (isInnerBorderV[t])
+            iec[c]--;
     }
      t = (x - 1) + y * 15;
     if (x>0) {
         if (h_hp[t] == 0) { h_hp[t] = d; etc[d]--; }
-        else if (h_hp[t] != d) {printf("Error: h_hp[%d] = %d, expected %d\n", t, h_hp[t], d); _getch();
-        }
+        else if (h_hp[t] != d) { printf("Error: h_hp[%d] = %d, expected %d\n", t, h_hp[t], d); _getch(); }
+        if (isInnerBorderH[t])
+            iec[d]--;
     }
  //   if (x < 15)h_hp[x + y * 15] = b;
 	//if (y < 15) h_vp[x + y * 16] = c;
@@ -138,7 +155,6 @@ void build_init_templates(uint8_t h_hpTemplate[24][240], uint8_t h_vpTemplate[24
             {3,3,3,1},{3,3,4,1},{2,1,4,2},{2,1,3,1},{2,1,3,2},{2,1,3,1},{2,2,3,1},{2,2,4,1},
         };
 
-
         const int Hedge[24][4] = { 
             {1,4,2,2},{1,4,3,3},{1,3,1,2},{1,3,3,4},{1,2,1,3},{1,2,2,4},{1,3,2,2},{1,3,3,3},
             {1,3,1,2},{1,3,3,3},{1,2,1,3},{1,2,2,3},{2,3,1,2},{2,3,3,4},{2,4,1,2},{2,4,3,3},
@@ -146,21 +162,47 @@ void build_init_templates(uint8_t h_hpTemplate[24][240], uint8_t h_vpTemplate[24
         };
 
         for (int i = 0; i < 4; i++) {
-            hp[Hpos[i]] = Hedge[Cycle][i];
-            vp[Vpos[i]] = Vedge[Cycle][i];
+            hp[Hpos[i]] = Hedge[16][i];
+            vp[Vpos[i]] = Vedge[16][i];
         }
         for (int i = 0; i < 4; i++) {
-            EdgeTypeCounts[Hedge[Cycle][i] ]--;
-            EdgeTypeCounts[Vedge[Cycle][i] ]--;
+            EdgeTypeCounts[Hedge[16][i] ]--;
+            EdgeTypeCounts[Vedge[16][i] ]--;
         }
 
-        place_piece(EdgeTypeCounts, hp, vp, 2, 2, 207, 1);
-        place_piece(EdgeTypeCounts, hp, vp, 13, 2, 254, 1);
-        place_piece(EdgeTypeCounts, hp, vp, 2, 13, 180, 1);
-        place_piece(EdgeTypeCounts, hp, vp, 13, 13, 248, 2);
-        place_piece(EdgeTypeCounts, hp, vp, 7, 8, 138, 0);
+        place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 2, 2, 207, 1);
+        place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 13, 2, 254, 1);
+        place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 2, 13, 180, 1);
+        place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 13, 13, 248, 2);
+        place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 7, 8, 138, 0);
         //place_piece(EdgeTypeCounts, hp, vp, 1, 0, 5, 0);//test error checking
+        switch (Cycle)
+        {
+        case 16:{
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 1,0,5, 0);
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 14,0,22, 0);
+			place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 0,1,30,3);
+			place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 15, 1, 43,1);
+			place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 0,14,49,3);
+			place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 15, 14,34,1);
+			place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 1,15,47,2);
+			place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 14,15,6,2);
+            break;
+		}
 
+        default: {
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 1, 0, 5, 0);
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 14, 0, 22, 0);
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 0, 1, 30, 3);
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 15, 1, 43, 1);
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 0, 14, 49, 3);
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 15, 14, 34, 1);
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 1, 15, 47, 2);
+            place_piece(EdgeTypeCounts, InnerEdgeCounts, hp, vp, 14, 15, 6, 2);
+            break;
+        }
+            //break;
+        }
         int index = 0;
         for (int type = 1; type < 6; type++)
             for (int count = 0; count < EdgeTypeCounts[type]; count++)
@@ -178,17 +220,6 @@ void build_init_templates(uint8_t h_hpTemplate[24][240], uint8_t h_vpTemplate[24
         for (int type= 6; type < NUM_EDGE_TYPES; type++)
             for (int count = 0; count < EdgeTypeCounts[type]; count++)
 				border_edges[index++] = type;
-
-        //for (int i = 0; i < 56; i++) {
-        //    inner_edges[i] = inner_border[i];
-        //    EdgeTypeCounts[inner_border[i] - 1]--;
-        //    index++;
-        //}
-
-        //index = 0;
-        //for (int type = 5; type < NUM_EDGE_TYPES; type++)
-        //    for (int count = 0; count < EdgeTypeCounts[type]; count++)
-        //        edges[index++] = type + 1;
 
         for (int i = 0; i < 240; i++) {
             if (hp[i]) continue;
@@ -220,284 +251,11 @@ void build_init_templates(uint8_t h_hpTemplate[24][240], uint8_t h_vpTemplate[24
 		h_border_edge_index[Cycle] = border_edge_index;
 		h_inner_edge_index[Cycle] = inner_edge_index;
 		h_edge_index[Cycle] = edge_index;
+		printf("Cycle %d: border_edge_index=%d, inner_edge_index=%d, edge_index=%d\n", Cycle, border_edge_index, inner_edge_index, edge_index);
     }
 }
 
 
-//void build_init_templates(uint8_t h_hpTemplate[24][240], uint8_t h_vpTemplate[24][240]) {
-//    for (int Cycle = 0; Cycle < 24; Cycle++) {
-//        uint8_t hp[240] = { 0 };
-//        uint8_t vp[240] = { 0 };
-//
-//        int border_edges[480] = { 0 };
-//        int* inner_edges = border_edges + 52;
-//        int* edges = border_edges + 108;
-//        int edge_index = 0, inner_edge_index = 0, border_edge_index = 0;
-//
-//        int EdgeTypeCounts[NUM_EDGE_TYPES] = {
-//            12, 12, 12, 12, 12,
-//            24, 24, 24, 24, 24,
-//            25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25
-//        };
-//
-//        // Hpos, Vpos, Hedge, Vedge, inner_border - same const data as device version
-//    const int inner_border[56] = { 6,6,6,6,7,7,7,7,7,8,8,8,9,9,9,10,11,12,12,13,13,13,14,14,14,14,15,15,15,15,15,15,16,16,16,16,17,17,18,18,18,19,19,19,19,19,19,20,20,20,20,21,21,21,22,22 };
-//    const int Vpos[14] = { 18,34,29,45,119,135,194,210,205,221,0,15,239,224 }; //should be ignored
-//    const int Hpos[14] = { 32,31,43,42,127,126,197,196,208,207,0,14,239,225 }; //should be ignored
-//    const int Vedge[24][14] = { {22,12,22,22,8,9,20,21,16,15,3,1,3,3},
-//{22,12,22,22,8,9,20,21,16,15,3,1,2,2},
-//{22,12,22,22,8,9,20,21,16,15,3,2,4,3},
-//{22,12,22,22,8,9,20,21,16,15,3,2,2,1},
-//{22,12,22,22,8,9,20,21,16,15,3,3,4,2},
-//{22,12,22,22,8,9,20,21,16,15,3,3,3,1},
-//{22,12,22,22,8,9,20,21,16,15,4,1,3,3},
-//{22,12,22,22,8,9,20,21,16,15,4,1,2,2},
-//{22,12,22,22,8,9,20,21,16,15,4,2,3,3},
-//{22,12,22,22,8,9,20,21,16,15,4,2,2,1},
-//{22,12,22,22,8,9,20,21,16,15,4,3,3,2},
-//{22,12,22,22,8,9,20,21,16,15,4,3,3,1},
-//{22,12,22,22,8,9,20,21,16,15,3,1,4,3},
-//{22,12,22,22,8,9,20,21,16,15,3,1,2,1},
-//{22,12,22,22,8,9,20,21,16,15,3,1,3,3},
-//{22,12,22,22,8,9,20,21,16,15,3,1,2,1},
-//{22,12,22,22,8,9,20,21,16,15,3,3,3,1},
-//{22,12,22,22,8,9,20,21,16,15,3,3,4,1},
-//{22,12,22,22,8,9,20,21,16,15,2,1,4,2},
-//{22,12,22,22,8,9,20,21,16,15,2,1,3,1},
-//{22,12,22,22,8,9,20,21,16,15,2,1,3,2},
-//{22,12,22,22,8,9,20,21,16,15,2,1,3,1},
-//{22,12,22,22,8,9,20,21,16,15,2,2,3,1},
-//{22,12,22,22,8,9,20,21,16,15,2,2,4,1},
-//    };
-//
-//
-//    const int Hedge[24][14] = { {11,13,18,20,9,12,9,12,21,17,1,4,2,2},
-//{11,13,18,20,9,12,9,12,21,17,1,4,3,3},
-//{11,13,18,20,9,12,9,12,21,17,1,3,1,2},
-//{11,13,18,20,9,12,9,12,21,17,1,3,3,4},
-//{11,13,18,20,9,12,9,12,21,17,1,2,1,3},
-//{11,13,18,20,9,12,9,12,21,17,1,2,2,4},
-//{11,13,18,20,9,12,9,12,21,17,1,3,2,2},
-//{11,13,18,20,9,12,9,12,21,17,1,3,3,3},
-//{11,13,18,20,9,12,9,12,21,17,1,3,1,2},
-//{11,13,18,20,9,12,9,12,21,17,1,3,3,3},
-//{11,13,18,20,9,12,9,12,21,17,1,2,1,3},
-//{11,13,18,20,9,12,9,12,21,17,1,2,2,3},
-//{11,13,18,20,9,12,9,12,21,17,2,3,1,2},
-//{11,13,18,20,9,12,9,12,21,17,2,3,3,4},
-//{11,13,18,20,9,12,9,12,21,17,2,4,1,2},
-//{11,13,18,20,9,12,9,12,21,17,2,4,3,3},
-//{11,13,18,20,9,12,9,12,21,17,2,2,1,4},
-//{11,13,18,20,9,12,9,12,21,17,2,2,1,3},
-//{11,13,18,20,9,12,9,12,21,17,3,3,1,3},
-//{11,13,18,20,9,12,9,12,21,17,3,3,2,4},
-//{11,13,18,20,9,12,9,12,21,17,3,4,1,3},
-//{11,13,18,20,9,12,9,12,21,17,3,4,2,3},
-//{11,13,18,20,9,12,9,12,21,17,3,3,1,4},
-//{11,13,18,20,9,12,9,12,21,17,3,3,1,3} };
-//
-//        for (int i = 0; i < 14; i++) {
-//            hp[Hpos[i]] = Hedge[Cycle][i];
-//            vp[Vpos[i]] = Vedge[Cycle][i];
-//        }
-//        for (int i = 0; i < 14; i++) {
-//            EdgeTypeCounts[Hedge[Cycle][i] - 1]--;
-//            EdgeTypeCounts[Vedge[Cycle][i] - 1]--;
-//        }
-//
-//        int index = 0;
-//        for (int type = 0; type < 5; type++)
-//            for (int count = 0; count < EdgeTypeCounts[type]; count++)
-//                border_edges[index++] = type + 1;
-//
-//        for (int i = 0; i < 56; i++) {
-//            inner_edges[i] = inner_border[i];
-//            EdgeTypeCounts[inner_border[i] - 1]--;
-//            index++;
-//        }
-//
-//        index = 0;
-//        for (int type = 5; type < NUM_EDGE_TYPES; type++)
-//            for (int count = 0; count < EdgeTypeCounts[type]; count++)
-//                edges[index++] = type + 1;
-//
-//        for (int i = 0; i < 16 * 15; i++) {
-//            if (hp[i]) continue;
-//            if (i < 15 || i > 224) { hp[i] = (uint8_t)border_edges[border_edge_index]; BigMap[border_edge_index++] = i;
-//            }
-//            else if (i % 15 == 0 || (i + 1) % 15 == 0) { hp[i] = (uint8_t)inner_edges[inner_edge_index]; BigMap[52 + inner_edge_index++] = i;
-//            }
-//            else { hp[i] = (uint8_t)edges[edge_index]; BigMap[108 + edge_index++] = i;
-//            }
-//        }
-//        for (int i = 0; i < 16 * 15; i++) {
-//            if (vp[i]) continue;
-//            if (i % 16 == 0 || (i + 1) % 16 == 0) { vp[i] = (uint8_t)border_edges[border_edge_index]; BigMap[border_edge_index++] = i;
-//            }
-//            else if (i < 16 || i > 223) { vp[i] = (uint8_t)inner_edges[inner_edge_index]; BigMap[52 + inner_edge_index++] = i;
-//            }
-//            else { vp[i] = (uint8_t)edges[edge_index];  BigMap[108 + edge_index++] = i;
-//            }
-//        }
-//
-//        memcpy(h_hpTemplate[Cycle], hp, 240);
-//        memcpy(h_vpTemplate[Cycle], vp, 240);
-//    }
-//}
-
-//// Function to initialize board state with proper edge distribution
-//void buildBigMap(void) {
-//
-//    //still need to lock 28 edges in place. Do this first?
-//
-//        // Generate edges with proper distribution
-//    int border_edges[480] = { 0 };// = generate_edge_list();
-//    int* inner_edges = border_edges + 52;
-//    int* edges = border_edges + 108;
-//    int edge_index = 0;
-//    int inner_edge_index = 0;
-//    int border_edge_index = 0;
-//    int Cycle = 0;
-//    int hp[240];
-//    int vp[240];
-//    int EdgeTypeCounts[NUM_EDGE_TYPES] = {
-//        12, 12, 12, 12, 12,           // First 5 types have 12 each
-//        24, 24, 24, 24, 24,           // Next 5 types have 24 each
-//        25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25  // Last 12 types have 25 each
-//    };
-//
-//    const int inner_border[56] = { 6,6,6,6,7,7,7,7,7,8,8,8,9,9,9,10,11,12,12,13,13,13,14,14,14,14,15,15,15,15,15,15,16,16,16,16,17,17,18,18,18,19,19,19,19,19,19,20,20,20,20,21,21,21,22,22 };
-//    const int Vpos[14] = { 18,34,29,45,119,135,194,210,205,221,0,15,239,224 }; //should be ignored
-//    const int Hpos[14] = { 32,31,43,42,127,126,197,196,208,207,0,14,239,225 }; //should be ignored
-//    const int Vedge[24][14] = { {22,12,22,22,8,9,20,21,16,15,3,1,3,3},
-//{22,12,22,22,8,9,20,21,16,15,3,1,2,2},
-//{22,12,22,22,8,9,20,21,16,15,3,2,4,3},
-//{22,12,22,22,8,9,20,21,16,15,3,2,2,1},
-//{22,12,22,22,8,9,20,21,16,15,3,3,4,2},
-//{22,12,22,22,8,9,20,21,16,15,3,3,3,1},
-//{22,12,22,22,8,9,20,21,16,15,4,1,3,3},
-//{22,12,22,22,8,9,20,21,16,15,4,1,2,2},
-//{22,12,22,22,8,9,20,21,16,15,4,2,3,3},
-//{22,12,22,22,8,9,20,21,16,15,4,2,2,1},
-//{22,12,22,22,8,9,20,21,16,15,4,3,3,2},
-//{22,12,22,22,8,9,20,21,16,15,4,3,3,1},
-//{22,12,22,22,8,9,20,21,16,15,3,1,4,3},
-//{22,12,22,22,8,9,20,21,16,15,3,1,2,1},
-//{22,12,22,22,8,9,20,21,16,15,3,1,3,3},
-//{22,12,22,22,8,9,20,21,16,15,3,1,2,1},
-//{22,12,22,22,8,9,20,21,16,15,3,3,3,1},
-//{22,12,22,22,8,9,20,21,16,15,3,3,4,1},
-//{22,12,22,22,8,9,20,21,16,15,2,1,4,2},
-//{22,12,22,22,8,9,20,21,16,15,2,1,3,1},
-//{22,12,22,22,8,9,20,21,16,15,2,1,3,2},
-//{22,12,22,22,8,9,20,21,16,15,2,1,3,1},
-//{22,12,22,22,8,9,20,21,16,15,2,2,3,1},
-//{22,12,22,22,8,9,20,21,16,15,2,2,4,1},
-//    };
-//
-//
-//    const int Hedge[24][14] = { {11,13,18,20,9,12,9,12,21,17,1,4,2,2},
-//{11,13,18,20,9,12,9,12,21,17,1,4,3,3},
-//{11,13,18,20,9,12,9,12,21,17,1,3,1,2},
-//{11,13,18,20,9,12,9,12,21,17,1,3,3,4},
-//{11,13,18,20,9,12,9,12,21,17,1,2,1,3},
-//{11,13,18,20,9,12,9,12,21,17,1,2,2,4},
-//{11,13,18,20,9,12,9,12,21,17,1,3,2,2},
-//{11,13,18,20,9,12,9,12,21,17,1,3,3,3},
-//{11,13,18,20,9,12,9,12,21,17,1,3,1,2},
-//{11,13,18,20,9,12,9,12,21,17,1,3,3,3},
-//{11,13,18,20,9,12,9,12,21,17,1,2,1,3},
-//{11,13,18,20,9,12,9,12,21,17,1,2,2,3},
-//{11,13,18,20,9,12,9,12,21,17,2,3,1,2},
-//{11,13,18,20,9,12,9,12,21,17,2,3,3,4},
-//{11,13,18,20,9,12,9,12,21,17,2,4,1,2},
-//{11,13,18,20,9,12,9,12,21,17,2,4,3,3},
-//{11,13,18,20,9,12,9,12,21,17,2,2,1,4},
-//{11,13,18,20,9,12,9,12,21,17,2,2,1,3},
-//{11,13,18,20,9,12,9,12,21,17,3,3,1,3},
-//{11,13,18,20,9,12,9,12,21,17,3,3,2,4},
-//{11,13,18,20,9,12,9,12,21,17,3,4,1,3},
-//{11,13,18,20,9,12,9,12,21,17,3,4,2,3},
-//{11,13,18,20,9,12,9,12,21,17,3,3,1,4},
-//{11,13,18,20,9,12,9,12,21,17,3,3,1,3} };
-//
-//
-//    for (int i = 0; i < 240; i++) {
-//        hp[i] = 0;
-//        vp[i] = 0;
-//    }
-//
-//    for (int i = 0; i < 14; i++) {   //preload h and v pairs with hints and corners
-//        hp[Hpos[i]] = Hedge[Cycle][i];
-//        vp[Vpos[i]] = Vedge[Cycle][i];
-//    }
-//
-//    for (int i = 0; i < 14; i++) {  //these are no longer available
-//        EdgeTypeCounts[Hedge[Cycle][i] - 1]--;   //is it right to -1?
-//        EdgeTypeCounts[Vedge[Cycle][i] - 1]--;
-//    }
-//
-//    int index = 0;
-//
-//    // Fill array according to distribution
-//    for (int type = 0; type < 5; type++) {
-//        for (int count = 0; count < EdgeTypeCounts[type]; count++) {
-//            border_edges[index++] = type + 1;  // Using 1-based indexing for edge types
-//        }
-//    }
-//
-//    for (int i = 0; i < 56; i++) {
-//        inner_edges[i] = inner_border[i]; //need to exclude these from interior next
-//        EdgeTypeCounts[inner_border[i] - 1]--;
-//        index++;
-//    }
-//
-//    index = 0;
-//    for (int type = 5; type < NUM_EDGE_TYPES; type++) {
-//        for (int count = 0; count < EdgeTypeCounts[type]; count++) {
-//            edges[index++] = type + 1;  // Using 1-based indexing for edge types
-//        }
-//    }
-//
-//    // Create horizontal pairs
-//    for (int i = 0; i < 16 * (16 - 1); i++) {
-//        if (hp[i])continue;
-//        if (i < 15 || i>224) {//need a border edge < 6
-//            hp[i] = border_edges[border_edge_index];
-//            BigMap[border_edge_index++] = i;
-//        }
-//        else if (i % 15 == 0 || (i + 1) % 15 == 0) {
-//            hp[i] = inner_edges[inner_edge_index];
-//            BigMap[52 + inner_edge_index++] = i;
-//        }
-//        else {
-//            hp[i] = edges[edge_index];
-//            BigMap[108 + edge_index++] = i;
-//        }
-//    }
-//
-//    // Create vertical pairs
-//    for (int i = 0; i < 16 * (16 - 1); i++) {
-//        if (vp[i])continue;
-//        if (i % 16 == 0 || (i + 1) % 16 == 0) {//need a border edge < 6
-//            vp[i] = border_edges[border_edge_index];
-//            BigMap[border_edge_index++] = i;
-//        }
-//        else if (i < 16 || i>223) {
-//            vp[i] = inner_edges[inner_edge_index];
-//            BigMap[52 + inner_edge_index++] = i;
-//        }
-//        else {
-//            vp[i] = edges[edge_index];
-//            BigMap[108 + edge_index++] = i;
-//        }
-//    }
-//
-//    //// Initialize border edges (using 0 for grey edges)
-//    //for (int i = 0; i < BORDER_EDGES; i++) {
-//    //    state->border_edges[i] = 0;
-//    //}
-//}
 
 
 // idTable[idx] = 0 means "no infile piece has this edge combination in this rotation"
@@ -522,6 +280,7 @@ int main() {
 
     BoardState* state = &mystate;
     BoardState* beststate = &copystate;
+    setInnerBorder();
     build_init_templates(h_hpTemplate, h_vpTemplate);
     //buildBigMap();
     state->Printing = 1;

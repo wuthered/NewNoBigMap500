@@ -537,14 +537,15 @@ void launch_sa_gpu(BoardState* cpu_result) {
             for (int i = 0; i < NUM_INSTANCES; i++) {
                 if (h_best_scores[i] <= (h_best_scores[winner]+2)) {  
                 //if (i < 4) {  // sample
-                    printf("%6d  %5d  %8.5f  %5d  %7d  %13d  %6d\n",
+                    printf("%6d  %5d  %8.5f  %5d  %7d  %13d  %6d %3d\n",
                         i,
                         h_best_scores[i],
                         h_sa_states[i].temperature,
                         h_sa_states[i].iterations_without_improvement,
                         h_sa_states[i].total_reheats,
                         h_sa_states[i].last_reheat_gen,
-                        h_sa_states[i].active);
+                        h_sa_states[i].active,
+                        i % 24);
                 }
             }
 

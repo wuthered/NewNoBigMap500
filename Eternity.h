@@ -622,7 +622,7 @@ inline __device__ void initialize_state_gpu(uint8_t* d_hp, uint8_t* d_vp, int t,
     //    state->border_edges[i] = 0;
     //}
 
-        if (t == 0) {
+        if (t == 16) {
         //for (int i = 0; i < 240; i++) {
         //    printf("%3d %3d %3d\n", i, d_hp[hpIndex(i, t)], d_vp[vpIndex(i, t)]);
         //}
